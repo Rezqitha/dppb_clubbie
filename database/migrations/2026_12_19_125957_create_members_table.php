@@ -12,14 +12,16 @@ return new class extends Migration
             $table->id();
 
             $table->string('name');
-            $table->string('nim')->unique();
+            $table->string('nim');
 
             $table->foreignId('division_id')
-                  ->constrained('divisions')
-                  ->cascadeOnDelete();
+                ->constrained('divisions')
+                ->cascadeOnDelete();
 
-            $table->enum('role', ['Ketua', 'Anggota']);
+            $table->string('role');
             $table->enum('status', ['Aktif', 'Pasif']);
+
+            $table->unique(['nim', 'division_id']);
 
             $table->timestamps();
         });

@@ -2,67 +2,143 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Division;
 use App\Models\Member;
 use Illuminate\Http\Request;
 
 class MemberController extends Controller
 {
-    public function index()
+    // Memastikan divisi berada di organisasi milik mahasiswa login.
+    private function checkDivisionOwnership(
+        Request $request,
+        Division $division
+    ): void {
+        $owned = $request->user()
+            ->organizations()
+            ->whereHas('divisions', function ($query) use ($division) {
+                $query->where('divisions.id', $division->id);
+            })
+            ->exists();
+
+        abort_unless($owned, 404, 'Divisi tidak ditemukan.');
+    }
+
+    // Menampilkan jabatan mahasiswa sendiri.
+    public function index(Request $request, Division $division)
     {
+        $this->checkDivisionOwnership($request, $division);
+
+        $members = $division->members()
+            ->where('nim', $request->user()->nim)
+            ->get();
+
         return response()->json([
-            'data' => Member::with('division.organization')->get()
+            'data' => $members,
         ]);
     }
 
-    public function store(Request $request)
+    // Menambahkan jabatan mahasiswa sendiri.
+    public function store(Request $request, Division $division)
     {
+        $this->checkDivisionOwnership($request, $division);
+
         $validated = $request->validate([
-            'name' => 'required|string|max:255',
-            'nim' => 'required|string|max:30|unique:members,nim',
-            'division_id' => 'required|exists:divisions,id',
-            'role' => 'required|in:Ketua,Anggota',
-            'status' => 'required|in:Aktif,Pasif',
+            'role' => 'required|string|max:255',
+            'status' => 'sometimes|in:Aktif,Pasif',
         ]);
 
-        $member = Member::create($validated);
+        $user = $request->user();
+
+        $existing = $division->members()
+            ->where('nim', $user->nim)
+            ->exists();
+
+        if ($existing) {
+            return response()->json([
+                'message' => 'Kamu sudah memiliki jabatan pada divisi ini.',
+            ], 422);
+        }
+
+        $member = $division->members()->create([
+            'name' => $user->name,
+            'nim' => $user->nim,
+            'role' => $validated['role'],
+            'status' => $validated['status'] ?? 'Aktif',
+        ]);
 
         return response()->json([
-            'message' => 'Anggota berhasil ditambahkan',
+            'message' => 'Jabatan berhasil ditambahkan.',
             'data' => $member,
         ], 201);
     }
 
-    public function show(Member $member)
-    {
+    // Menampilkan detail jabatan sendiri.
+    public function show(
+        Request $request,
+        Division $division,
+        Member $member
+    ) {
+        $this->checkDivisionOwnership($request, $division);
+
+        abort_unless(
+            $member->division_id === $division->id &&
+            $member->nim === $request->user()->nim,
+            404,
+            'Data jabatan tidak ditemukan.'
+        );
+
         return response()->json([
-            'data' => $member->load('division.organization')
+            'data' => $member,
         ]);
     }
 
-    public function update(Request $request, Member $member)
-    {
+    // Mengubah jabatan sendiri.
+    public function update(
+        Request $request,
+        Division $division,
+        Member $member
+    ) {
+        $this->checkDivisionOwnership($request, $division);
+
+        abort_unless(
+            $member->division_id === $division->id &&
+            $member->nim === $request->user()->nim,
+            404,
+            'Data jabatan tidak ditemukan.'
+        );
+
         $validated = $request->validate([
-            'name' => 'sometimes|required|string|max:255',
-            'nim' => 'sometimes|required|string|max:30|unique:members,nim,' . $member->id,
-            'division_id' => 'sometimes|required|exists:divisions,id',
-            'role' => 'sometimes|required|in:Ketua,Anggota',
+            'role' => 'sometimes|required|string|max:255',
             'status' => 'sometimes|required|in:Aktif,Pasif',
         ]);
 
         $member->update($validated);
 
         return response()->json([
-            'message' => 'Data anggota berhasil diperbarui',
-            'data' => $member,
+            'message' => 'Jabatan berhasil diperbarui.',
+            'data' => $member->fresh(),
         ]);
     }
 
-    public function destroy(Member $member)
-    {
+    // Menghapus jabatan sendiri.
+    public function destroy(
+        Request $request,
+        Division $division,
+        Member $member
+    ) {
+        $this->checkDivisionOwnership($request, $division);
+
+        abort_unless(
+            $member->division_id === $division->id &&
+            $member->nim === $request->user()->nim,
+            404,
+            'Data jabatan tidak ditemukan.'
+        );
+
         $member->delete();
 
         return response()->json([
-            'message' => 'Anggota berhasil dihapus'
+            'message' => 'Jabatan berhasil dihapus.',
         ]);
     }
 }

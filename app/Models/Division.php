@@ -11,7 +11,7 @@ class Division extends Model
     protected $fillable = [
         'organization_id',
         'division_name',
-        'coordinator_name',
+        'position',
     ];
 
     public function organization(): BelongsTo

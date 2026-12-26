@@ -12,11 +12,16 @@ return new class extends Migration
             $table->id();
 
             $table->foreignId('organization_id')
-                  ->constrained('organizations')
-                  ->cascadeOnDelete();
+                ->constrained('organizations')
+                ->cascadeOnDelete();
 
             $table->string('division_name');
+
             $table->string('coordinator_name');
+            $table->string('coordinator_nim');
+
+            $table->string('vice_coordinator_name')->nullable();
+            $table->string('vice_coordinator_nim')->nullable();
 
             $table->timestamps();
         });

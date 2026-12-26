@@ -7,58 +7,93 @@ use Illuminate\Http\Request;
 
 class DivisionController extends Controller
 {
-    public function index()
+    // MENAMPILKAN SEMUA DIVISI MILIK MAHASISWA LOGIN
+    public function index(Request $request)
     {
+        $divisions = Division::whereHas('organization', function ($query) use ($request) {
+            $query->where('user_id', $request->user()->id);
+        })
+            ->with('organization')
+            ->latest()
+            ->get();
+
         return response()->json([
-            'data' => Division::with('organization', 'members')->get()
+            'data' => $divisions,
         ]);
     }
 
+    // MENAMBAHKAN DIVISI
     public function store(Request $request)
     {
         $validated = $request->validate([
-            'organization_id' => 'required|exists:organizations,id',
+            'organization_id' => 'required|integer|exists:organizations,id',
             'division_name' => 'required|string|max:255',
-            'coordinator_name' => 'required|string|max:255',
         ]);
 
-        $division = Division::create($validated);
+        $organization = $request->user()
+            ->organizations()
+            ->find($validated['organization_id']);
+
+        if (!$organization) {
+            return response()->json([
+                'message' => 'Organisasi tidak ditemukan atau bukan milik akun Anda.',
+            ], 403);
+        }
+
+        $division = $organization->divisions()->create([
+            'division_name' => $validated['division_name'],
+        ]);
 
         return response()->json([
-            'message' => 'Divisi berhasil dibuat',
-            'data' => $division,
+            'message' => 'Divisi berhasil ditambahkan.',
+            'data' => $division->load('organization'),
         ], 201);
     }
 
-    public function show(Division $division)
+    // MENAMPILKAN DETAIL DIVISI
+    public function show(Request $request, $id)
     {
+        $division = Division::whereHas('organization', function ($query) use ($request) {
+            $query->where('user_id', $request->user()->id);
+        })
+            ->with('organization')
+            ->findOrFail($id);
+
         return response()->json([
-            'data' => $division->load('organization', 'members')
+            'data' => $division,
         ]);
     }
 
-    public function update(Request $request, Division $division)
+    // MEMPERBARUI DIVISI
+    public function update(Request $request, $id)
     {
+        $division = Division::whereHas('organization', function ($query) use ($request) {
+            $query->where('user_id', $request->user()->id);
+        })->findOrFail($id);
+
         $validated = $request->validate([
-            'organization_id' => 'sometimes|required|exists:organizations,id',
             'division_name' => 'sometimes|required|string|max:255',
-            'coordinator_name' => 'sometimes|required|string|max:255',
         ]);
 
         $division->update($validated);
 
         return response()->json([
-            'message' => 'Divisi berhasil diperbarui',
-            'data' => $division,
+            'message' => 'Divisi berhasil diperbarui.',
+            'data' => $division->fresh()->load('organization'),
         ]);
     }
 
-    public function destroy(Division $division)
+    // MENGHAPUS DIVISI
+    public function destroy(Request $request, $id)
     {
+        $division = Division::whereHas('organization', function ($query) use ($request) {
+            $query->where('user_id', $request->user()->id);
+        })->findOrFail($id);
+
         $division->delete();
 
         return response()->json([
-            'message' => 'Divisi berhasil dihapus'
+            'message' => 'Divisi berhasil dihapus.',
         ]);
     }
 }
